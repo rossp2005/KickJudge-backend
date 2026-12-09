@@ -3,8 +3,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from main import app, get_db
-from database import Base
+from app.main import app, get_db
+from app.database import Base
+from app.models import User
+from app.auth import create_token
 
 
 # create separate database for testing
@@ -31,12 +33,40 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 
+
+# create test accounts
+db = TestingSessionLocal()
+
+admin = User(
+    username="test_admin",
+    password_hash="unused",
+    role="admin"
+)
+
+judge = User(
+    username="test_judge",
+    password_hash="unused",
+    role="judge"
+)
+
+db.add(admin)
+db.add(judge)
+db.commit()
+db.close()
+
+
+# authenticate admin requests
 client = TestClient(app)
+
+client.headers.update({
+    "Authorization": f"Bearer {create_token('test_admin')}"
+})
 
 
 # test backend is running
 def test_health():
     response = client.get("/health")
+
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
@@ -81,7 +111,7 @@ def test_get_fighters():
     assert isinstance(response.json(), list)
 
 
-# test getting a fighter by id
+# test getting fighter by id
 def test_get_fighter():
     response = client.post("/fighters", json={
         "name": "Test Fighter",
@@ -97,7 +127,7 @@ def test_get_fighter():
     assert response.json()["id"] == fighter_id
 
 
-# test updating a fighter
+# test updating fighter
 def test_update_fighter():
     response = client.post("/fighters", json={
         "name": "Test Fighter",
@@ -117,7 +147,7 @@ def test_update_fighter():
     assert response.json()["weight_class"] == "-80kg"
 
 
-# test deleting a fighter
+# test deleting fighter
 def test_delete_fighter():
     response = client.post("/fighters", json={
         "name": "Test Fighter",
@@ -141,3 +171,33 @@ def test_fighter_not_found():
     response = client.get("/fighters/999999")
 
     assert response.status_code == 404
+
+
+# test request without login
+def test_unauthorised_fighter():
+    with TestClient(app) as public_client:
+        response = public_client.post("/fighters", json={
+            "name": "Test Fighter",
+            "country": "Ireland",
+            "weight_class": "-75kg"
+        })
+
+    assert response.status_code == 401
+
+
+# test judge cannot create fighter
+def test_judge_permissions():
+    with TestClient(app) as judge_client:
+        response = judge_client.post(
+            "/fighters",
+            headers={
+                "Authorization": f"Bearer {create_token('test_judge')}"
+            },
+            json={
+                "name": "Test Fighter",
+                "country": "Ireland",
+                "weight_class": "-75kg"
+            }
+        )
+
+    assert response.status_code == 403

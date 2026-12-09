@@ -2,5 +2,9 @@ fastapi
 uvicorn
 sqlalchemy
 pydantic
+flake8
 pytest
-httpx
+httpx2
+psycopg2-binary
+PyJWT
+pwdlib[argon2]
