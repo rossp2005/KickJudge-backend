@@ -52,3 +52,40 @@ class UserResponse(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
+
+
+# create match
+class MatchCreate(BaseModel):
+    red_fighter_id: int = Field(gt=0)
+    blue_fighter_id: int = Field(gt=0)
+    rounds: int = Field(default=3, ge=1, le=5)
+
+
+# match response
+class MatchResponse(MatchCreate):
+    id: int
+    current_round: int
+    status: str
+    winner: str | None
+    decision: str | None
+    phase: str
+    ends_at: float | None
+    paused_seconds: float | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# submit score
+class ScoreCreate(BaseModel):
+    corner: Literal["red", "blue"]
+    points: Literal[1, 2]
+    round_number: int = Field(ge=1, le=5)
+
+
+# score response
+class ScoreResponse(ScoreCreate):
+    id: int
+    match_id: int
+    judge_id: int
+
+    model_config = ConfigDict(from_attributes=True)
